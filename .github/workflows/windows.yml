@@ -1,0 +1,73 @@
+name: Windows
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: "!startsWith(github.ref, 'refs/tags/')"
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Configure
+        run: cmake -S . -B build -A x64
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Test calendar and local storage
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Package
+        run: python tools/package.py build/Release/Pantou.exe
+      - name: Launch the extracted application
+        env:
+          PANTOU_DISPOSABLE_PROFILE: "1"
+        run: |
+          $target = Join-Path $env:RUNNER_TEMP '盼头 test'
+          Expand-Archive (Get-Item dist/*.zip).FullName $target
+          & .\build\Release\smoke.exe "$target/Pantou/Pantou.exe"
+          if ($LASTEXITCODE -ne 0) { throw "Smoke test failed ($LASTEXITCODE)" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-x64
+          path: |
+            dist/*.zip
+            dist/*.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    # Reuse the exact ZIP that passed the Windows smoke test on main.
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Verify source commit, digest and version, then publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          run_id=$(gh run list --workflow windows.yml --event push --branch main \
+            --commit "$GITHUB_SHA" --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          test -n "$run_id"
+          gh run download "$run_id" --name windows-x64
+          file="Pantou-${GITHUB_REF_NAME#v}-windows-x64.zip"
+          test -f "$file"
+          sha256sum --check "$file.sha256"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "盼头 $GITHUB_REF_NAME" \
+            --notes "下载 $file，完整解压后双击 Pantou.exe。支持 Windows 10/11 x64。首次启动默认启用登录自启，可在托盘设置关闭。校验值见同名 .sha256 文件。" \
+            "$file" "$file.sha256"

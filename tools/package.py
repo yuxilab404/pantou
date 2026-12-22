@@ -51,7 +51,8 @@ def verify_exe(data):
         descriptor += 20
     allowed = {"user32.dll", "gdi32.dll", "gdiplus.dll", "shell32.dll", "advapi32.dll",
                "ole32.dll", "comctl32.dll", "comdlg32.dll", "shcore.dll", "kernel32.dll",
-               "msvcrt.dll", "ucrtbase.dll"}
+               # The Windows SDK links GetDpiForMonitor via this API set.
+               "api-ms-win-shcore-scaling-l1-1-1.dll", "msvcrt.dll", "ucrtbase.dll"}
     unexpected = [dll for dll in imports - allowed if not dll.startswith("api-ms-win-crt-")]
     if not imports or unexpected:
         raise ValueError(f"Review DLL dependencies: {unexpected}")

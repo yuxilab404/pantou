@@ -117,10 +117,10 @@ std::optional<Schedule> parseSchedule(const std::string& data)
         mask |= name->mask;
         std::sort(group.off.begin(), group.off.end());
         std::sort(group.work.begin(), group.work.end());
-        const Day first = group.off.front(), last = group.off.back();
-        if (last - first + days{1} != days{group.off.size()} || yearOf(last) != schedule.year)
+        const Day first = group.off.front(), lastDay = group.off.back();
+        if (lastDay - first + days{1} != days{group.off.size()} || yearOf(lastDay) != schedule.year)
             return {};
-        schedule.holidays.push_back({name->label, first, last, group.work});
+        schedule.holidays.push_back({name->label, first, lastDay, group.work});
     }
     if (mask != 127)
         return {};

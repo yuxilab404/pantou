@@ -15,6 +15,46 @@ int checks;
 #define CHECK(condition) do { ++checks; if (!(condition)) \
     throw std::runtime_error(std::string(__FILE__) + ":" + std::to_string(__LINE__) + " " #condition); } while(false)
 
+// Independent fixtures transcribed from the three State Council notices in
+// THIRD_PARTY.md. Catch a missing day even when the upstream JSON is valid.
+void noticeTests()
+{
+    Calendar calendar = Calendar::builtin();
+    struct Period { Day start, end; const wchar_t* name; std::vector<Day> makeup; };
+    const Period expected[] = {
+        {2025y/1/1, 2025y/1/1, L"元旦", {}},
+        {2025y/1/28, 2025y/2/4, L"春节", {2025y/1/26, 2025y/2/8}},
+        {2025y/4/4, 2025y/4/6, L"清明节", {}},
+        {2025y/5/1, 2025y/5/5, L"劳动节", {2025y/4/27}},
+        {2025y/5/31, 2025y/6/2, L"端午节", {}},
+        {2025y/10/1, 2025y/10/8, L"国庆节、中秋节", {2025y/9/28, 2025y/10/11}},
+        {2026y/1/1, 2026y/1/3, L"元旦", {2026y/1/4}},
+        {2026y/2/15, 2026y/2/23, L"春节", {2026y/2/14, 2026y/2/28}},
+        {2026y/4/4, 2026y/4/6, L"清明节", {}},
+        {2026y/5/1, 2026y/5/5, L"劳动节", {2026y/5/9}},
+        {2026y/6/19, 2026y/6/21, L"端午节", {}},
+        {2026y/9/25, 2026y/9/27, L"中秋节", {}},
+        {2026y/10/1, 2026y/10/7, L"国庆节", {2026y/9/20, 2026y/10/10}},
+        {2027y/1/1, 2027y/1/3, L"元旦", {}},
+        {2027y/2/5, 2027y/2/13, L"春节", {2027y/1/31, 2027y/2/14}},
+        {2027y/4/3, 2027y/4/5, L"清明节", {}},
+        {2027y/5/1, 2027y/5/5, L"劳动节", {2027y/5/8}},
+        {2027y/6/9, 2027y/6/9, L"端午节", {}},
+        {2027y/9/15, 2027y/9/15, L"中秋节", {}},
+        {2027y/10/1, 2027y/10/7, L"国庆节", {2027y/9/26, 2027y/10/9}},
+    };
+    std::size_t i = 0;
+    for (int y : {2025, 2026, 2027}) {
+        for (const auto& entry : calendar.schedule(y)->holidays) {
+            CHECK(i < std::size(expected));
+            const auto& period = expected[i++];
+            CHECK(entry.start == period.start && entry.end == period.end);
+            CHECK(entry.name == period.name && entry.makeup == period.makeup);
+        }
+    }
+    CHECK(i == std::size(expected));
+}
+
 void countdownTests()
 {
     Calendar c = Calendar::builtin();
@@ -181,6 +221,7 @@ int main()
         const auto root = fs::temp_directory_path() /
             ("pantou-test-" + std::to_string(steady_clock::now().time_since_epoch().count()));
         CHECK(fs::create_directory(root));
+        noticeTests();
         countdownTests();
         workTests();
         profileTests(root);
